@@ -1173,6 +1173,14 @@ curl -s -X POST $STASH/api/den/pair -H "Authorization: Bearer $TOKEN" \
 }
 ```
 
+For an unpaired production standalone installation with no
+`DEN_LINK_ENCRYPTION_KEY`, the same request returns **422** without
+redeeming the URL:
+
+```json
+{"error":{"code":"pairing_failed","message":"Set DEN_LINK_ENCRYPTION_KEY and restart the module before pairing with Den."}}
+```
+
 `GET /api/den/state` needs no sign-in (the login screen reads it). It
 answers `{"mode","paired","revoked"}`.
 
@@ -1192,7 +1200,7 @@ by itself.
 | --- | --- |
 | `GET /api/den/` | Status as above, including `revoked`; `{"paired": false}` when standalone. |
 | `GET /api/den/state` | `{"mode","paired","revoked"}`. No sign-in. |
-| `POST /api/den/pair` | Pair. **422** `pairing_failed` with the reason (expired token, Den unreachable, a host that is not allowed). |
+| `POST /api/den/pair` | Pair. **422** `pairing_failed` with the reason (missing Den key, expired token, Den unreachable, a host that is not allowed). |
 | `POST /api/den/sync` | Sync now. **409** `sync_failed` when not paired, **409** `den_credential_revoked` when Den has rejected the credential, **502** `sync_failed` when Den fails. |
 | `DELETE /api/den/pair` | Unpair, **204**. Stash returns to its own settings. |
 

@@ -198,7 +198,7 @@ with each module's docs):
 
 | Module | Secrets | Namespace |
 | --- | --- | --- |
-| Stash | `DATABASE_URL`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `DEN_LINK_ENCRYPTION_KEY` (required outside development); optional `DEN_LINK_ENCRYPTION_KEY_PREVIOUS`, `HR_SERVICE_TOKEN` (role catalog, same value as HR), `STATS_PULL_TOKEN` (optional, ≥32 chars; Stats `GET /api/internal/stats`), `TELEGRAM_BOT_TOKEN` (its own Lost & Found bot) and `SMTP_PASSWORD` (overdue-return emails), all in `stash-secrets` | `conservices-stash` |
+| Stash | `DATABASE_URL`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `DEN_LINK_ENCRYPTION_KEY` (Stash 1.1.1 can omit it when unpaired and standalone); optional `DEN_LINK_ENCRYPTION_KEY_PREVIOUS`, `HR_SERVICE_TOKEN` (role catalog, same value as HR), `STATS_PULL_TOKEN` (optional, ≥32 chars; Stats `GET /api/internal/stats`), `TELEGRAM_BOT_TOKEN` (its own Lost & Found bot) and `SMTP_PASSWORD` (overdue-return emails), all in `stash-secrets` | `conservices-stash` |
 | HR | `DATABASE_URL`, `DEN_LINK_ENCRYPTION_KEY`, `S3_*` keys (form PDF versions and the encrypted DocuSeal backup), `DOCUSEAL_API_TOKEN`, `DOCUSEAL_WEBHOOK_SECRET`, `DOCUSEAL_BACKUP_KEY` (base64 of 32 bytes, separate from the Den link key), `KEYCLOAK_CLIENT_SECRET` (`hr-provisioner`, can manage users), `HR_SERVICE_TOKEN`, `LEARN_SERVICE_TOKEN`, the tokens inside `OFFBOARD_HOOKS` and `DEPARTMENT_HOOKS`, `HR_DIRECTORY_TOKEN` (optional), `STATS_PULL_TOKEN` (optional, ≥32 chars; Stats `GET /api/internal/stats`), SMTP password if any; with Google Workspace, the service-account key in its own Secret `hr-google-workspace` (key `credentials.json`) | `conservices-hr` |
 | Learn | `DATABASE_URL`, `S3_*` keys, `KEYCLOAK_CLIENT_SECRET` (`learn-provisioner`), `LEARN_SERVICE_TOKEN`, `LEARN_FEEDBACK_PEPPER` (required outside development), `DEN_LINK_ENCRYPTION_KEY` (required outside development), `HR_SERVICE_TOKEN` (when HR reads the role catalog), `STATS_PULL_TOKEN` (optional, ≥32 chars), `TELEGRAM_BOT_TOKEN`, SMTP password if any | `conservices-learn` |
 | Wiki | `DATABASE_URL`, `S3_*` keys, `WIKI_SERVICE_TOKEN`, `DEN_LINK_ENCRYPTION_KEY` (required), `HR_SERVICE_TOKEN` (when HR reads Wiki's role catalog), `STATS_PULL_TOKEN` (optional, ≥32 chars); optional for the share dialog's group picker: `HR_DIRECTORY_TOKEN` (equals the token HR accepts on `GET /api/internal/directory/groups`) or `IDP_DIRECTORY_CLIENT_SECRET` (a read-only Keycloak client, see [Wiki configuration](../modules/wiki/configuration.md#group-picker)) | `conservices-wiki` |
@@ -269,7 +269,7 @@ its changelog says when, and its chart then lists the key under
 
 | Secret (key) | Kubernetes Secret | Namespace | Used by | Notes |
 | --- | --- | --- | --- | --- |
-| `DEN_LINK_ENCRYPTION_KEY` | `<module>-secrets` | `conservices-<module>` | every module (shared `denlink`) | 32 random bytes, base64; **one per module**, never shared. Encrypts the Den credential the module stores. Required unless `APP_ENV=development`. Rotate as in [Den link encryption key](#den-link-encryption-key). |
+| `DEN_LINK_ENCRYPTION_KEY` | `<module>-secrets` | `conservices-<module>` | every module (shared `denlink`) | 32 random bytes, base64; **one per module**, never shared. Encrypts the Den credential the module stores. See [Den link encryption key](#den-link-encryption-key) for when it is required and how to rotate it. |
 | `DEN_LINK_ENCRYPTION_KEY_PREVIOUS` | `<module>-secrets` | `conservices-<module>` | same | Only during a rotation: the old key. Remove it after the restart that follows. |
 | `credentials.json` (service-account key) | `<module>-google-workspace`, mounted as a file; `GOOGLE_WORKSPACE_CREDENTIALS_FILE` points at it | the module's namespace | modules using the shared `gworkspace` | A Google service-account key with domain-wide delegation: it can act as **any** account in the domain for the scopes you authorised. See [Google Workspace service-account key](#google-workspace-service-account-key). |
 | `HR_SERVICE_TOKEN` | `hr-secrets` and each module's Secret | `conservices-hr` and the module's namespace | HR, and Wiki, Finance, Rally, Tasks, Stash, Learn, Desk | **Secret.** One value per installation, at least 32 characters. HR sends it to read role catalogs; each of those modules checks the same value. Rally, Stash 1.0, Finance, Learn, Wiki and Tasks read it from their first release (`rally-secrets`, `stash-secrets`, `finance-secrets`, `learn-secrets`, `wiki-secrets`, key `HR_SERVICE_TOKEN`). The GitOps template generates one value when HR is enabled; Stash receives it when Stash is enabled too. Allows only catalog reads. Rotate as in [HR service token](#hr-service-token). |
@@ -302,6 +302,11 @@ For local work the root `docker-compose.yml` uses the dev-only value
 `dev-only-hr-service-token-change-me-0000000000`; never use it anywhere else.
 
 ### Den link encryption key
+
+Stash 1.1.1 can omit this key when running in standalone mode with no
+stored pairing. If you connect Stash to Den later, add the key to
+`stash-secrets` through your secret manager and restart Stash before
+pairing. Keep the key for existing pairings even in standalone mode.
 
 Every module that uses the shared `denlink` encrypts the module credential
 it gets from Den with its own `DEN_LINK_ENCRYPTION_KEY`. If the key is lost,

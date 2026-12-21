@@ -212,9 +212,10 @@ func TestConfigValidate(t *testing.T) {
 		env  map[string]string
 		want string // "" = valid
 	}{
-		{"production needs a key", map[string]string{}, EnvEncryptionKey + " is required"},
-		{"explicit production needs a key", map[string]string{"APP_ENV": "production"}, EnvEncryptionKey + " is required"},
-		{"development without key", map[string]string{"APP_ENV": "development"}, ""},
+		{"default standalone without key", map[string]string{}, ""},
+		{"explicit standalone without key", map[string]string{EnvAppEnv: "production", EnvMode: "standalone"}, ""},
+		{"required mode needs a key", map[string]string{EnvMode: "required"}, EnvEncryptionKey + " is required"},
+		{"development without key", map[string]string{EnvAppEnv: "development", EnvMode: "required"}, ""},
 		{"production with key", map[string]string{EnvEncryptionKey: testKey(1)}, ""},
 		{"short key", map[string]string{EnvEncryptionKey: base64.StdEncoding.EncodeToString(make([]byte, 31))}, "32 bytes"},
 		{"previous without current", map[string]string{"APP_ENV": "development", EnvEncryptionKeyPrevious: testKey(1)}, "is set but"},
@@ -260,6 +261,51 @@ func TestConfigValidate(t *testing.T) {
 	}
 	if !(Config{AppEnv: "DEVELOPMENT"}).HostAllowed("localhost") {
 		t.Error("a hand-built Config must normalise APP_ENV too")
+	}
+}
+
+func TestKeylessStandaloneOnlyWhenUnpaired(t *testing.T) {
+	ctx := context.Background()
+	cfg := Config{Slug: "stash", Mode: ModeStandalone}
+	fdb := &fakeDB{}
+	c := newFakeClient(t, cfg, fdb)
+	if err := c.Restore(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if status, err := c.Status(ctx); err != nil || status.Paired || c.Linked() {
+		t.Fatalf("status = %+v, linked = %v, error = %v", status, c.Linked(), err)
+	}
+
+	// Refuse before contacting Den (or consuming a pairing URL).
+	den := newFakeDen(t)
+	c.cfg.InternalURL = den.URL
+	rec := httptest.NewRecorder()
+	c.PairHandler(rec, httptest.NewRequest(http.MethodPost, "/api/den/pair",
+		strings.NewReader(`{"pairing_url":"`+den.URL+`/api/v1/integrations/pairing/redeem?token=good"}`)))
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), EnvEncryptionKey) {
+		t.Fatalf("pair = %d %s", rec.Code, rec.Body.String())
+	}
+	if fdb.row != nil || den.redeemed.Load() != 0 {
+		t.Fatal("keyless pairing must not redeem the URL or store a credential")
+	}
+
+	keys, err := newKeyring(testKey(1), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sealed, err := keys.seal("example-credential")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, credential := range []string{"legacy-plaintext-credential", sealed} {
+		fdb := &fakeDB{row: &fakeRow{credential: credential}}
+		c := newFakeClient(t, cfg, fdb)
+		if err := c.Restore(ctx); err == nil || !strings.Contains(err.Error(), EnvEncryptionKey) {
+			t.Fatalf("restore error = %v, want missing key", err)
+		}
+		if c.Linked() || c.CredentialMatches(ctx, credential) || fdb.stored() != credential {
+			t.Fatal("keyless restore exposed or changed the stored pairing")
+		}
 	}
 }
 

@@ -60,6 +60,8 @@ kubectl label namespace conservices-stash \
 Stash reads `DATABASE_URL`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY`
 from a Secret named `stash-secrets`. In a real installation let your secret
 manager create it with an `ExternalSecret` (see [Secrets](../operations/secrets.md)).
+With Stash 1.1.1 or later, omit `DEN_LINK_ENCRYPTION_KEY` if there is no
+stored pairing and you run in standalone mode.
 To try things out, you can create it by hand:
 
 ```sh
@@ -89,7 +91,7 @@ exact `MAJOR.MINOR.PATCH-BUILD` tag, see [Versions and upgrades](../operations/v
 === "Helm chart"
 
     The chart in `deploy/charts/stash` (released with Stash, for example
-    the tag `stash/v1.0.0`) never
+    the tag `stash/v1.1.1`) never
     creates Secrets or the namespace; it uses what you made in steps 1–3.
     Write your settings into a values file (`route.parentRefs` names your
     Gateway and its HTTPS listener):
@@ -97,8 +99,8 @@ exact `MAJOR.MINOR.PATCH-BUILD` tag, see [Versions and upgrades](../operations/v
     ```yaml
     # my-stash.yaml
     image:
-      backend:  { tag: "1.0.0-1" }
-      frontend: { tag: "1.0.0-1" }
+      backend:  { tag: "1.1.1-1" }
+      frontend: { tag: "1.1.1-1" }
     den:
       mode: standalone              # no Den: do not wait for pairing
     config:
@@ -227,13 +229,16 @@ of the groups from the access config.
 
 When you later deploy the platform ([How the platform starts](how-the-platform-starts.md)):
 
-1. Set `DEN_INTERNAL_URL=https://den-backend.conservices-den.svc.cluster.local:8080`
+1. If no Den key is set, add `DEN_LINK_ENCRYPTION_KEY` to `stash-secrets`
+   through your [secret manager](../operations/secrets.md#den-link-encryption-key)
+   and restart the backend before pairing.
+2. Set `DEN_INTERNAL_URL=https://den-backend.conservices-den.svc.cluster.local:8080`
    and turn the Den network policy rules back on.
-2. In Den, add the module with **New module** (without *Create a database*,
+3. In Den, add the module with **New module** (without *Create a database*,
    because the database already exists).
-3. Pair it: Den → **Modules** → **Pair**, then Stash → **Settings → Den
+4. Pair it: Den → **Modules** → **Pair**, then Stash → **Settings → Den
    connection**.
-4. Optional: switch back to the reference setup with `den.mode: required`
+5. Optional: switch back to the reference setup with `den.mode: required`
    (Kustomize: drop the `DEN_MODE=standalone` line), so the module would
    wait for Den again if it is ever unpaired.
 

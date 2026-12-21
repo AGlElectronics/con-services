@@ -20,9 +20,9 @@ resources:
 
 images:
   - name: ghcr.io/aglelectronics/stash-backend
-    newTag: 1.0.0-1
+    newTag: 1.1.1-1
   - name: ghcr.io/aglelectronics/stash-frontend
-    newTag: 1.0.0-1
+    newTag: 1.1.1-1
 
 configMapGenerator:
   - name: stash-config
@@ -75,7 +75,8 @@ configMapGenerator:
 # Secret "stash-secrets" comes from the overlay: DATABASE_URL (the URL Den
 # shows once when it creates Stash's database; it ends in
 # ?sslmode=verify-full&sslrootcert=/etc/conservices-internal-ca/ca.crt),
-# S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, DEN_LINK_ENCRYPTION_KEY (the pod
-# does not start without it), and optionally DEN_LINK_ENCRYPTION_KEY_PREVIOUS,
-# HR_SERVICE_TOKEN, TELEGRAM_BOT_TOKEN and SMTP_PASSWORD. The TLS Secrets are
+# S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, DEN_LINK_ENCRYPTION_KEY (needed
+# for production Den pairing, not for unpaired standalone use), and optionally
+# DEN_LINK_ENCRYPTION_KEY_PREVIOUS, HR_SERVICE_TOKEN, TELEGRAM_BOT_TOKEN and
+# SMTP_PASSWORD. The TLS Secrets are
 # made by cert-manager from certificates.yaml.

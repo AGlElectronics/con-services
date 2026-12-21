@@ -84,6 +84,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Stash 1.1.1 can start standalone without a Den key when no pairing is
+  stored. The Kubernetes deployment no longer blocks this startup;
+  Den-required installs and existing pairings still need the key.
 - Keycloak 26.8.2 Admin REST API audience check: `apply-mvp.sh` assigns the
   built-in `kc-admin-api` client scope to `hr-provisioner`, `den-keycloak`
   and `learn-provisioner`. Without it, department group sync, onboarding

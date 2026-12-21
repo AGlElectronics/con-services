@@ -97,7 +97,7 @@ Stash needs one Kubernetes Secret, `stash-secrets`, with these keys:
 | --- | --- |
 | `DATABASE_URL` | The URL Den showed in step 2. |
 | `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Storage keys that can reach only the `stash-data` bucket. |
-| `DEN_LINK_ENCRYPTION_KEY` | 32 random bytes, base64 (`openssl rand -base64 32`). The backend pod does not start without it. |
+| `DEN_LINK_ENCRYPTION_KEY` | 32 random bytes, base64 (`openssl rand -base64 32`). Required for this paired setup. Stash 1.1.1 can omit it only when running standalone with no stored pairing. |
 | `HR_SERVICE_TOKEN`, `TELEGRAM_BOT_TOKEN`, `SMTP_PASSWORD` | Optional. The token lets HR read the role catalog (32 characters or more, the same value in HR). `TELEGRAM_BOT_TOKEN` turns on the Telegram bot. `SMTP_PASSWORD` logs in to Stash's own mail server; leave it out when Den provides SMTP, or when the server needs no password. |
 
 Store them in your secret manager and let the External Secrets Operator
@@ -176,8 +176,8 @@ defaults; the full list is in `deploy/charts/stash/values.yaml`):
 
 ```yaml
 image:
-  backend: { tag: "1.0.0-1" }
-  frontend: { tag: "1.0.0-1" }
+  backend: { tag: "1.1.1-1" }
+  frontend: { tag: "1.1.1-1" }
 route:
   host: stash.example.org
 config:
@@ -205,7 +205,7 @@ NAMESPACE: conservices-stash
 STATUS: deployed
 REVISION: 1
 NOTES:
-Stash 1.0.0-1 is installed in namespace conservices-stash.
+Stash 1.1.1-1 is installed in namespace conservices-stash.
 ...
 ```
 
@@ -255,7 +255,7 @@ stash-frontend-tls   True    stash-frontend-tls   45s
 ```
 
 ```json
-{"status":"ok","database":"ok","version":"1.0.0-1","uptime_sec":42}
+{"status":"ok","database":"ok","version":"1.1.1-1","uptime_sec":42}
 ```
 
 The backend answers over HTTPS. `--cacert` makes `curl` check its certificate against the internal CA, which is mounted in the web app pod
@@ -347,8 +347,8 @@ these defaults.
 
     ```yaml
     image:
-      backend: { tag: "1.0.0-1" }
-      frontend: { tag: "1.0.0-1" }
+      backend: { tag: "1.1.1-1" }
+      frontend: { tag: "1.1.1-1" }
     route:
       host: stash.example.org
     den: { mode: standalone }   # no Den: do not wait for pairing
@@ -544,8 +544,9 @@ EOF
     ```
 
     `DEN_LINK_ENCRYPTION_KEY` is 32 random bytes, base64
-    (`openssl rand -base64 32`), one key for this installation. Without it
-    the backend refuses to start.
+    (`openssl rand -base64 32`), one key for this installation. This
+    Den-connected setup requires it. With Stash 1.1.1, an unpaired
+    `DEN_MODE=standalone` installation can omit it until pairing.
 
 2. Copy `stash/infra/access-config.toml` to `./stash/access-config.toml`
    next to the compose file.
@@ -553,7 +554,7 @@ EOF
 
     ```yaml
       stash-backend:
-        image: ghcr.io/aglelectronics/stash-backend:1.0.0-1
+        image: ghcr.io/aglelectronics/stash-backend:1.1.1-1
         <<: *hardening
         networks: [internal, egress]   # egress: database, S3
         env_file: /etc/conservices/stash-backend.env
@@ -576,7 +577,7 @@ EOF
           - ./stash/access-config.toml:/etc/stash/access-config.toml:ro
 
       stash-frontend:
-        image: ghcr.io/aglelectronics/stash-frontend:1.0.0-1
+        image: ghcr.io/aglelectronics/stash-frontend:1.1.1-1
         <<: *hardening
         networks: [internal]
         environment:
@@ -603,7 +604,7 @@ EOF
     ```
 
     ```json
-    {"status":"ok","database":"ok","version":"1.0.0-1","uptime_sec":12}
+    {"status":"ok","database":"ok","version":"1.1.1-1","uptime_sec":12}
     ```
 
 Run **one** `stash-backend` container only: it migrates the database when
@@ -691,19 +692,25 @@ read-only user`.
 
 **The backend exits with `invalid config: …`.** It lists every missing
 setting at once, for example `DATABASE_URL is required; S3_ENDPOINT is
-required`. Check that the Secret exists and has `DATABASE_URL`, the two S3
-keys and `DEN_LINK_ENCRYPTION_KEY`
-(`kubectl get secret stash-secrets -n conservices-stash -o jsonpath='{.data}'`
-shows the key names), and see [Configuration](configuration.md).
+required`. Run `kubectl describe secret stash-secrets -n conservices-stash`
+to check that `DATABASE_URL` and both S3 keys are present without showing
+their values. A Den-required or previously paired production installation
+also needs `DEN_LINK_ENCRYPTION_KEY`. See [Configuration](configuration.md).
 
 **`ACCESS_CONFIG_PATH is required when AUTH_MODE=oidc`.** The access
 config ConfigMap is missing or not mounted. Create `stash-access-config`
 (step 5).
 
 **The pod stays `CreateContainerConfigError`.** A referenced Secret or
-ConfigMap does not exist yet, or `stash-secrets` has no
-`DEN_LINK_ENCRYPTION_KEY`. `kubectl describe pod -n conservices-stash -l app.kubernetes.io/component=backend`
-names it.
+ConfigMap is missing, or a required key is absent. Run
+`kubectl describe pod -n conservices-stash -l app.kubernetes.io/component=backend`
+to see which. If a standalone pod reports a missing Den key, check that
+the chart and image are both 1.1.1 or later and that `den.mode` is `standalone`.
+
+**Pairing reports that `DEN_LINK_ENCRYPTION_KEY` is required.** Add a key
+through your [secret manager](../../operations/secrets.md#den-link-encryption-key),
+restart the backend, then use the pairing URL again. Stash does not redeem
+the URL before the key is configured.
 
 **The backend exits with `tls: TLS_CERT_FILE and TLS_KEY_FILE must be set
 together`.** Only one of the two is set, usually because one was added by

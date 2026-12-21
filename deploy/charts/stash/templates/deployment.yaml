@@ -75,14 +75,14 @@ spec:
             - secretRef:
                 name: {{ required "existingSecret is required" .Values.existingSecret }}
           env:
-            # Named on its own so a Secret without the key stops the pod
-            # (CreateContainerConfigError) instead of the backend at start-up.
+            # Standalone startup checks the database for a stored pairing.
+            # The backend requires a key before it can pair.
             - name: DEN_LINK_ENCRYPTION_KEY
               valueFrom:
                 secretKeyRef:
                   name: {{ .Values.existingSecret }}
                   key: DEN_LINK_ENCRYPTION_KEY
-                  optional: {{ eq (lower (trim (toString .Values.config.APP_ENV))) "development" }}
+                  optional: {{ or (eq (include "stash.denMode" .) "standalone") (eq (lower (trim (toString .Values.config.APP_ENV))) "development") }}
           {{- with .Values.backend.extraEnv }}
             {{- toYaml . | nindent 12 }}
           {{- end }}
