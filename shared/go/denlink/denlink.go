@@ -155,8 +155,8 @@ type Config struct {
 	// subdomain of example.org. In development DevAllowedHosts are added.
 	AllowedHosts []string
 	// EncryptionKey is DEN_LINK_ENCRYPTION_KEY, base64 of 32 bytes. The
-	// stored credential is encrypted with it (AES-256-GCM). Required unless
-	// AppEnv is development.
+	// stored credential is encrypted with it (AES-256-GCM). In production
+	// only an unpaired standalone module may start without it.
 	EncryptionKey string
 	// PreviousEncryptionKey is DEN_LINK_ENCRYPTION_KEY_PREVIOUS, accepted
 	// for reading during a key rotation; values are re-encrypted with
@@ -194,6 +194,12 @@ func SplitHosts(s string) []string {
 
 func (c Config) development() bool { return NormalizeAppEnv(c.AppEnv) == "development" }
 
+// KeylessStandalone reports whether startup must verify there is no stored
+// pairing. The caller must treat a Restore error as fatal in this mode.
+func (c Config) KeylessStandalone() bool {
+	return !c.development() && (c.Mode == "" || c.Mode == ModeStandalone) && strings.TrimSpace(c.EncryptionKey) == ""
+}
+
 // NormalizeAppEnv trims and lower-cases an APP_ENV value; empty becomes
 // production. authbase has an identical copy (the packages never import each
 // other), so both read APP_ENV the same way.
@@ -204,8 +210,8 @@ func NormalizeAppEnv(s string) string {
 	return s
 }
 
-// Validate checks the settings. Outside APP_ENV=development it requires
-// DEN_LINK_ENCRYPTION_KEY, so a module refuses to start without one.
+// Validate checks the settings. Den-required mode needs a key in production;
+// Restore checks for an existing pairing before keyless standalone startup.
 func (c Config) Validate() error {
 	if err := c.Mode.Validate(); err != nil {
 		return err
@@ -213,8 +219,8 @@ func (c Config) Validate() error {
 	if _, err := newKeyring(c.EncryptionKey, c.PreviousEncryptionKey); err != nil {
 		return err
 	}
-	if !c.development() && strings.TrimSpace(c.EncryptionKey) == "" {
-		return fmt.Errorf("%s is required unless APP_ENV=development (generate one with: openssl rand -base64 32)", EnvEncryptionKey)
+	if !c.development() && c.Mode == ModeRequired && strings.TrimSpace(c.EncryptionKey) == "" {
+		return fmt.Errorf("%s is required when DEN_MODE=required outside development (generate one with: openssl rand -base64 32)", EnvEncryptionKey)
 	}
 	if c.InternalURL != "" {
 		u, err := url.Parse(c.InternalURL)
@@ -306,7 +312,11 @@ func New(pool *pgxpool.Pool, cfg Config, log zerolog.Logger) *Client {
 		c.keys, c.cfgErr = newKeyring(cfg.EncryptionKey, cfg.PreviousEncryptionKey)
 	}
 	if c.cfgErr == nil && c.keys == nil {
-		log.Warn().Msgf("den link: %s is not set; the Den credential is stored unencrypted (development only)", EnvEncryptionKey)
+		if c.cfg.development() {
+			log.Warn().Msgf("den link: %s is not set; the Den credential is stored unencrypted (development only)", EnvEncryptionKey)
+		} else {
+			log.Info().Msgf("den link: pairing disabled until %s is set", EnvEncryptionKey)
+		}
 	}
 	return c
 }
@@ -384,6 +394,9 @@ func (c *Client) load(ctx context.Context) (*link, error) {
 	if err != nil {
 		return nil, err
 	}
+	if c.keys == nil && !c.cfg.development() {
+		return nil, fmt.Errorf("%s is required to restore the stored Den pairing", EnvEncryptionKey)
+	}
 	c.setLinked(true, l.revokedAt != nil)
 	plain, rewrite, err := c.keys.open(stored)
 	if err != nil {
@@ -442,6 +455,9 @@ func (c *Client) Restore(ctx context.Context) error {
 
 // Run restores the cached bundle and syncs every SyncInterval until ctx ends.
 func (c *Client) Run(ctx context.Context) {
+	if c.cfg.KeylessStandalone() {
+		return // Startup verified no link; pairing is disabled until restart with a key.
+	}
 	if err := c.Restore(ctx); err != nil {
 		c.log.Warn().Err(err).Msg("den link: load failed")
 	}
@@ -612,6 +628,12 @@ func (c *Client) pairTarget(pairingURL string) (*url.URL, error) {
 func (c *Client) Pair(ctx context.Context, pairingURL string) (Status, error) {
 	if c.cfgErr != nil {
 		return Status{}, c.cfgErr
+	}
+	if c.keys == nil && !c.cfg.development() {
+		return Status{}, withUI(
+			fmt.Errorf("%s is required to pair with Den", EnvEncryptionKey),
+			"Set DEN_LINK_ENCRYPTION_KEY and restart the module before pairing with Den.",
+		)
 	}
 	u, err := c.pairTarget(pairingURL)
 	if err != nil {

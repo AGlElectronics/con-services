@@ -18,9 +18,9 @@ resources:
 
 images:
   - name: ghcr.io/aglelectronics/stash-backend
-    newTag: 1.0.0-1
+    newTag: 1.1.1-1
   - name: ghcr.io/aglelectronics/stash-frontend
-    newTag: 1.0.0-1
+    newTag: 1.1.1-1
 
 patches:
   - path: stash-backend-local.yaml

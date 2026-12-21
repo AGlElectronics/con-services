@@ -15,18 +15,18 @@ image:
   backend:
     repository: ghcr.io/aglelectronics/stash-backend
     # MAJOR.MINOR.PATCH-BUILD. Never "latest".
-    tag: "1.0.0-1"
+    tag: "1.1.1-1"
     pullPolicy: IfNotPresent
   frontend:
     repository: ghcr.io/aglelectronics/stash-frontend
-    tag: "1.0.0-1"
+    tag: "1.1.1-1"
     pullPolicy: IfNotPresent
 
 # Name of an existing Secret (created by your secret manager, for example an
-# ExternalSecret) with the keys DATABASE_URL, S3_ACCESS_KEY_ID,
-# S3_SECRET_ACCESS_KEY and DEN_LINK_ENCRYPTION_KEY (32 random bytes, base64;
-# encrypts the stored Den credential; the backend pod does not start without
-# it unless config.APP_ENV is development). Optional keys:
+# ExternalSecret) with DATABASE_URL, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY.
+# DEN_LINK_ENCRYPTION_KEY (32 random bytes, base64) is required in production
+# for den.mode: required, an existing Den pairing, or before pairing a
+# standalone install. Unpaired standalone installs can omit it. Optional keys:
 # DEN_LINK_ENCRYPTION_KEY_PREVIOUS (only during a key rotation),
 # HR_SERVICE_TOKEN (lets HR read the role catalog), TELEGRAM_BOT_TOKEN
 # (Lost & Found bot) and SMTP_PASSWORD (overdue emails). This chart never
